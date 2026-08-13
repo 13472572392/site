@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>实时姿态可视化 · 参数调节 · WINDSHIELD</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  --bg-deep: #03060c;
+  --bg-card: #0a111c;
+  --border-glow: rgba(0, 212, 255, 0.25);
+  --cyan: #00d4ff;
+  --green: #00ffaa;
+  --orange: #ff6b3a;
+  --text-white: #ffffff;
+  --text-dim: #e0e0e0;
+  --text-muted: #b0c4de;
+}
+
+body {
+  background: var(--bg-deep);
+  font-family: 'Segoe UI', 'Rajdhani', 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--text-white);
+  line-height: 1.5;
+  scroll-behavior: smooth;
+}
+
+/* 导航 */
+nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.2rem 2.5rem;
+  border-bottom: 1px solid rgba(0, 212, 255, 0.2);
+  background: rgba(3, 6, 12, 0.92);
+  backdrop-filter: blur(4px);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.nav-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Orbitron', monospace;
+  font-weight: 800;
+  letter-spacing: 2px;
+  font-size: 1.2rem;
+  color: var(--cyan);
+  text-decoration: none;
+}
+.nav-logo-dot {
+  width: 10px;
+  height: 10px;
+  background: var(--cyan);
+  border-radius: 2px;
+  box-shadow: 0 0 8px var(--cyan);
+}
+.nav-links {
+  display: flex;
+  gap: 2rem;
+  list-style: none;
+}
+.nav-links a {
+  color: var(--text-dim);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: 1px;
+  transition: 0.2s;
+}
+.nav-links a:hover, .nav-links a.active {
+  color: var(--cyan);
+  text-shadow: 0 0 4px rgba(0,212,255,0.4);
+}
+.nav-right {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-family: monospace;
+}
+
+/* 容器 */
+.container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 2rem;
+}
+
+/* Hero 区域 */
+.page-hero {
+  padding: 3rem 0 1.8rem;
+  border-bottom: 1px solid rgba(0, 212, 255, 0.2);
+  margin-bottom: 2rem;
+}
+.page-hero-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--cyan);
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+.page-hero-title {
+  font-family: 'Orbitron', monospace;
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  font-weight: 900;
+  color: white;
+  margin-bottom: 0.6rem;
+  letter-spacing: -0.5px;
+}
+.page-hero-sub {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  max-width: 680px;
+  font-weight: 300;
+}
+
+/* 三个指标卡片行 */
+.metrics-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.2rem;
+  margin-bottom: 2rem;
+}
+.metric-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-glow);
+  border-radius: 18px;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  backdrop-filter: blur(2px);
+  transition: all 0.2s;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+}
+.metric-card:hover {
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(0,212,255,0.2);
+}
+.metric-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--cyan);
+  margin-bottom: 0.6rem;
+}
+.metric-value {
+  font-family: 'Orbitron', monospace;
+  font-size: 2.4rem;
+  font-weight: 800;
+  color: white;
+  line-height: 1;
+  margin-bottom: 0.25rem;
+}
+.metric-unit {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+.metric-bar {
+  width: 80%;
+  height: 3px;
+  background: rgba(255,255,255,0.1);
+  margin: 0.8rem auto 0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.metric-bar-fill {
+  height: 100%;
+  width: 0%;
+  transition: width 0.1s linear;
+  border-radius: 4px;
+}
+.fill-cyan { background: var(--cyan); box-shadow: 0 0 4px var(--cyan); }
+.fill-green { background: var(--green); box-shadow: 0 0 4px var(--green); }
+.fill-orange { background: var(--orange); box-shadow: 0 0 4px var(--orange); }
+
+/* 场景按钮行 + 场景联动 */
+.scene-section {
+  margin-bottom: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  background: rgba(10, 17, 28, 0.6);
+  padding: 1rem 1.5rem;
+  border-radius: 32px;
+  border: 1px solid rgba(0,212,255,0.2);
+}
+.scene-title {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.8rem;
+  letter-spacing: 2px;
+  color: var(--cyan);
+}
+.scenario-btns {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.scenario-btn {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.15);
+  padding: 0.5rem 1.2rem;
+  border-radius: 40px;
+  color: var(--text-dim);
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: 0.2s;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.scenario-btn.active {
+  border-color: var(--cyan);
+  background: rgba(0,212,255,0.12);
+  color: var(--cyan);
+  box-shadow: 0 0 6px rgba(0,212,255,0.3);
+}
+.sc-badge {
+  font-family: monospace;
+  font-size: 0.65rem;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: rgba(0,0,0,0.5);
+}
+.b-stable { color: #aaffdd; border-left: 2px solid var(--green); }
+.b-disturb { color: #88ccff; border-left: 2px solid var(--cyan); }
+.b-extreme { color: #ffaa77; border-left: 2px solid var(--orange); }
+
+/* 参数调节区大布局 */
+.tuning-divider {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin: 2rem 0 1.8rem;
+}
+.tuning-divider-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cyan), var(--cyan), transparent);
+}
+.tuning-divider-label {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 3px;
+  white-space: nowrap;
+}
+.tuning-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+.tuning-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-glow);
+  border-radius: 24px;
+  padding: 1.6rem;
+  transition: 0.2s;
+}
+.tuning-title {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 2px;
+  margin-bottom: 1.4rem;
+  border-left: 3px solid var(--cyan);
+  padding-left: 12px;
+}
+.slider-group {
+  margin-bottom: 1.5rem;
+}
+.slider-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+.slider-name {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  color: #dddddd;
+}
+.slider-val {
+  font-family: 'Orbitron', monospace;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--cyan);
+}
+.slider-desc {
+  font-size: 0.65rem;
+  color: #88aacc;
+  margin-bottom: 0.5rem;
+  letter-spacing: 0.3px;
+}
+input[type="range"] {
+  width: 100%;
+  height: 4px;
+  -webkit-appearance: none;
+  background: #1e2a3a;
+  border-radius: 4px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--cyan);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 6px var(--cyan);
+  border: none;
+}
+.slider-range {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.6rem;
+  color: #5f7f9f;
+  margin-top: 5px;
+}
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0,212,255,0.08);
+  border: 1px solid rgba(0,212,255,0.3);
+  padding: 6px 14px;
+  border-radius: 32px;
+  font-size: 0.7rem;
+  font-family: monospace;
+  margin-top: 0.8rem;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.reset-btn {
+  width: 100%;
+  margin-top: 1.2rem;
+  background: transparent;
+  border: 1px solid #2a3b4e;
+  padding: 8px;
+  font-family: 'Orbitron', monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 32px;
+  transition: 0.2s;
+}
+.reset-btn:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: rgba(0,212,255,0.05);
+}
+
+/* 曲线区域 */
+.curve-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-glow);
+  border-radius: 24px;
+  padding: 1.6rem;
+  margin-top: 0.5rem;
+  margin-bottom: 2rem;
+}
+.curve-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.curve-title {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: white;
+}
+.curve-tags {
+  display: flex;
+  gap: 1.2rem;
+}
+.curve-tag {
+  font-size: 0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ccc;
+}
+.curve-tag-line {
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+}
+.curve-wrap {
+  height: 260px;
+  position: relative;
+}
+.curve-status {
+  display: flex;
+  gap: 2rem;
+  margin-top: 1.2rem;
+  flex-wrap: wrap;
+  border-top: 1px solid rgba(0,212,255,0.2);
+  padding-top: 1rem;
+}
+.cs-item {
+  display: flex;
+  flex-direction: column;
+}
+.cs-val {
+  font-family: 'Orbitron', monospace;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: white;
+}
+.cs-key {
+  font-size: 0.65rem;
+  font-family: monospace;
+  color: #7a9bcb;
+  letter-spacing: 1px;
+}
+footer {
+  border-top: 1px solid rgba(0,212,255,0.2);
+  padding: 2rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: #6f8faa;
+  margin-top: 2rem;
+}
+.footer-l, .footer-r a {
+  color: #7e9fc0;
+  text-decoration: none;
+}
+.footer-r a:hover { color: var(--cyan); }
+
+/* 淡入动画 */
+.fade {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+.fade.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* 响应式 */
+@media (max-width: 860px) {
+  .tuning-layout { grid-template-columns: 1fr; }
+  .metrics-row { gap: 0.8rem; }
+  .metric-value { font-size: 1.6rem; }
+}
+</style>
+</head>
+<body>
+<nav>
+  <a class="nav-logo" href="index.html"><div class="nav-logo-dot"></div>WINDSHIELD</a>
+  <ul class="nav-links">
+    <li><a href="index.html">首页</a></li>
+    <li><a href="technology.html">技术方案</a></li>
+    <li><a href="results.html">成果展示</a></li>
+    <li><a href="attitude3d.html" class="active">仿真交互</a></li>
+    <li><a href="team.html">团队</a></li>
+    <li><a href="contact.html">联系我们</a></li>
+  </ul>
+  <div class="nav-right">国创赛 · 2026</div>
+</nav>
+
+<div class="container">
+  <div class="page-hero fade">
+    <div class="page-hero-label">实时姿态 · 抗风扰调参</div>
+    <div class="page-hero-title">参数驾驶舱 | 动态响应曲线</div>
+    <div class="page-hero-sub">切换演示场景，调节PID/ESO核心参数，直观感受控制性能变化。</div>
+  </div>
+
+  <!-- 三个核心指标卡片组 -->
+  <div class="metrics-row fade">
+    <div class="metric-card">
+      <div class="metric-label">ROLL 角度 φ</div>
+      <div class="metric-value" id="live-phi-val">0.00<span class="metric-unit">°</span></div>
+      <div class="metric-bar"><div class="metric-bar-fill fill-cyan" id="bar-phi-fill" style="width:0%"></div></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">角速度 ω</div>
+      <div class="metric-value" id="live-omega-val">0.000<span class="metric-unit">rad/s</span></div>
+      <div class="metric-bar"><div class="metric-bar-fill fill-green" id="bar-omega-fill" style="width:0%"></div></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">风扰扭矩 τ</div>
+      <div class="metric-value" id="live-tau-val">0.0000<span class="metric-unit">mN·m</span></div>
+      <div class="metric-bar"><div class="metric-bar-fill fill-orange" id="bar-tau-fill" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <!-- 场景切换 + 实时场景标签 -->
+  <div class="scene-section fade">
+    <div class="scene-title">⚡ 风场场景模拟</div>
+    <div class="scenario-btns">
+      <button class="scenario-btn active" data-scene="0">无风 · 稳定悬停<span class="sc-badge b-stable">STABLE</span></button>
+      <button class="scenario-btn" data-scene="1">斯图加特 · 微扰<span class="sc-badge b-disturb">MICRO</span></button>
+      <button class="scenario-btn" data-scene="2">NOAA · 极端阵风<span class="sc-badge b-extreme">EXTREME</span></button>
+    </div>
+    <div style="font-family: monospace; font-size:0.75rem; color:var(--cyan);" id="scene-indicator">当前场景：无风稳定</div>
+  </div>
+
+  <!-- 参数调节区域 -->
+  <div class="tuning-divider fade">
+    <div class="tuning-divider-line"></div>
+    <div class="tuning-divider-label">⚙ 控制参数实时调节</div>
+    <div class="tuning-divider-line"></div>
+  </div>
+
+  <div class="tuning-layout fade">
+    <!-- PID 内环 -->
+    <div class="tuning-panel">
+      <div class="tuning-title">姿态内环 PID</div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-name">K<sub>p,att</sub> 比例增益</span><span class="slider-val" id="val-kp">14.99</span></div>
+        <div class="slider-desc">↑ 响应更快，过大易振荡</div>
+        <input type="range" id="sl-kp" min="1" max="30" step="0.1" value="14.99">
+        <div class="slider-range"><span>1</span><span>30</span></div>
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-name">K<sub>d,att</sub> 微分增益</span><span class="slider-val" id="val-kd">9.63</span></div>
+        <div class="slider-desc">↑ 增强阻尼，抑制振荡</div>
+        <input type="range" id="sl-kd" min="0" max="20" step="0.1" value="9.63">
+        <div class="slider-range"><span>0</span><span>20</span></div>
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-name">K<sub>i,att</sub> 积分增益</span><span class="slider-val" id="val-ki">0.73</span></div>
+        <div class="slider-desc">↑ 消除静差，过大积分饱和</div>
+        <input type="range" id="sl-ki" min="0" max="3" step="0.01" value="0.73">
+        <div class="slider-range"><span>0</span><span>3</span></div>
+      </div>
+      <div id="status-tag-inner" class="status-tag"><div class="status-dot" style="background:var(--green)"></div><span id="status-text-inner">临界阻尼 · 最优</span></div>
+      <button class="reset-btn" id="reset-inner">恢复最优参数</button>
+    </div>
+    <!-- ESO + 外环 -->
+    <div class="tuning-panel">
+      <div class="tuning-title">ESO观测器 · 外环</div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-name">ω<sub>0,LESO</sub> 带宽</span><span class="slider-val" id="val-wo">146</span></div>
+        <div class="slider-desc">↑ 估计灵敏，过大会放大噪声</div>
+        <input type="range" id="sl-wo" min="10" max="300" step="1" value="146">
+        <div class="slider-range"><span>10</span><span>300</span></div>
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-name">K<sub>p,pos</sub> 位置比例</span><span class="slider-val" id="val-kppos">0.50</span></div>
+        <div class="slider-desc">↑ 位置响应激进，过大发散</div>
+        <input type="range" id="sl-kppos" min="0.1" max="2.0" step="0.01" value="0.50">
+        <div class="slider-range"><span>0.1</span><span>2.0</span></div>
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-name">K<sub>d,pos</sub> 位置微分</span><span class="slider-val" id="val-kdpos">1.01</span></div>
+        <div class="slider-desc">↑ 抑制位置超调</div>
+        <input type="range" id="sl-kdpos" min="0" max="10" step="0.05" value="1.01">
+        <div class="slider-range"><span>0</span><span>10</span></div>
+      </div>
+      <div id="status-tag-eso" class="status-tag"><div class="status-dot" style="background:var(--cyan)"></div><span id="status-text-eso">ESO收敛 · 扰动补偿正常</span></div>
+      <button class="reset-btn" id="reset-outer">恢复最优参数</button>
+    </div>
+  </div>
+
+  <!-- 曲线图区域 -->
+  <div class="curve-panel fade">
+    <div class="curve-header">
+      <div class="curve-title">实时控制响应曲线 (阶跃指令 + 风扰抑制)</div>
+      <div class="curve-tags">
+        <div class="curve-tag"><div class="curve-tag-line" style="background:#00d4ff"></div>Roll角 φ (°)</div>
+        <div class="curve-tag"><div class="curve-tag-line" style="background:#00ff88"></div>角速度 ω×0.1</div>
+        <div class="curve-tag"><div class="curve-tag-line" style="background:#aaaaaa; border-top:2px dashed #aaa; height:0"></div>目标值</div>
+      </div>
+    </div>
+    <div class="curve-wrap"><canvas id="response-chart"></canvas></div>
+    <div class="curve-status">
+      <div class="cs-item"><div class="cs-val" id="cs-overshoot">—</div><div class="cs-key">超调量</div></div>
+      <div class="cs-item"><div class="cs-val" id="cs-settle">—</div><div class="cs-key">调节时间 (5%)</div></div>
+      <div class="cs-item"><div class="cs-val" id="cs-ise">—</div><div class="cs-key">ISE误差</div></div>
+      <div class="cs-item"><div class="cs-val" id="cs-state">—</div><div class="cs-key">阻尼状态</div></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="footer-l">WINDSHIELD · 四旋翼无人机抗风扰控制系统</div>
+  <div class="footer-r"><a href="index.html">首页</a> · <a href="technology.html">技术方案</a> · <a href="results.html">成果展示</a> · <a href="contact.html">联系我们</a></div>
+</footer>
+
+<script>
+// ==================== 真实后端API接入 ====================
+const API_BASE = "https://uav-sim-backend.onrender.com";
+
+// 全局参数 & 场景
+const OPT_DEFAULT = { kp: 14.99, kd: 9.63, ki: 0.73, wo: 146, kppos: 0.50, kdpos: 1.01 };
+let P = { ...OPT_DEFAULT };
+let currentScene = 0;   // 0:无风 1:微扰(斯图加特) 2:极端(NOAA)
+let realtimeTime = 0;
+let animFrameId = null;
+
+// 场景索引 -> 后端 wind_scenario 参数
+const WIND_SCENARIO_MAP = ['none', 'stuttgart', 'noaa'];
+
+// 用于实时仪表盘显示（φ/ω/τ瞬时值），从最近一次仿真结果里取值，
+// 而不是像原来那样用假的解析函数硬算
+let lastSimResult = null;
+
+// 请求去抖：滑块拖动很快时，只保留最后一次请求的结果
+let requestSeq = 0;
+
+async function callSimulateAPI() {
+  const seq = ++requestSeq;
+  const body = {
+    kp_pos: P.kppos,
+    ki_pos: 0.5352,     // 位置环积分增益，前端目前无对应滑块，使用后端默认最优值
+    kd_pos: P.kdpos,
+    kp_att: P.kp,
+    ki_att: P.ki,
+    kd_att: P.kd,
+    eso_type: 'leso',
+    leso_w_o: P.wo,
+    wind_scenario: WIND_SCENARIO_MAP[currentScene],
+    T_sim: 10.0,
+    dt: 0.001,
+  };
+
+  const res = await fetch(`${API_BASE}/simulate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  if (seq !== requestSeq) return null; // 有更新的请求已发出，丢弃这次结果
+  if (!res.ok) throw new Error(`仿真请求失败: HTTP ${res.status}`);
+  return res.json();
+}
+
+// 动力学仿真：调用真实后端，返回姿态角阶跃响应曲线数据
+// 保留原函数名 simulateStep 是为了让下方 updateCurve/initChart 不用改调用方式，
+// 但现在是 async，返回 Promise
+async function simulateStep() {
+  const data = await callSimulateAPI();
+  if (!data) return null;
+  lastSimResult = data;
+
+  // 后端返回的是抗扰仿真（目标位置y_ref恒为0，考察抗扰性能），
+  // 而不是原来前端假想的"10°阶跃指令"跟踪曲线。
+  // 这里把 phi_deg 时间序列降采样后喂给图表，语义从"跟踪阶跃"
+  // 调整为"扰动下的姿态角波动"，更贴近真实系统实际展示的内容。
+  const step = Math.max(1, Math.floor(data.time.length / 2000)); // 降采样到约2000点，图表更流畅
+  const tArr = [], phiArr = [], omegaArr = [];
+  for (let i = 0; i < data.time.length; i += step) {
+    tArr.push(+data.time[i].toFixed(3));
+    phiArr.push(+data.phi_deg[i].toFixed(4));
+    omegaArr.push(+(data.omega[i] * 0.1).toFixed(4));
+  }
+  const phi_ref_deg = 0; // 目标姿态角恒为0（抗扰场景，不是阶跃跟踪）
+  return { tArr, phiArr, omegaArr, phi_ref_deg };
+}
+
+// 性能指标（抗扰场景：目标角度恒为0，考察风扰下姿态角被压制的程度）
+function calcMetrics(phiArr, phi_ref_deg, tArr) {
+  const maxAbsPhi = Math.max(...phiArr.map(Math.abs));
+  const dt = tArr[1] - tArr[0];
+  const ise = phiArr.reduce((sum, v) => sum + v ** 2 * dt, 0);
+  // "超调"这里重新定义为：最大姿态角偏离量相对于35°限幅的占比，
+  // 用来衡量控制器把风扰压制得多干净
+  const overshoot = (maxAbsPhi / 35) * 100;
+  // 稳定时间：从末尾往前找，最后一次超出 ±0.5° 波动带的时刻
+  let settleIdx = phiArr.length - 1;
+  const band = 0.5;
+  for (let i = phiArr.length - 1; i >= 0; i--) {
+    if (Math.abs(phiArr[i]) > band) { settleIdx = i; break; }
+  }
+  const settle = tArr[Math.min(settleIdx + 1, tArr.length - 1)];
+  let state = '';
+  if (maxAbsPhi > 15) state = '扰动剧烈·姿态大幅波动';
+  else if (maxAbsPhi < 0.5) state = '抗扰优异·姿态平稳';
+  else state = '正常抗扰·轻微波动';
+  return { overshoot, ise, settle, state };
+}
+
+let responseChart = null;
+let curveUpdateInFlight = false;
+
+function setLoadingState(isLoading) {
+  const indicator = document.getElementById('scene-indicator');
+  if (!indicator) return;
+  if (isLoading) {
+    indicator.dataset.origText = indicator.dataset.origText || indicator.innerHTML;
+    indicator.innerHTML = '⏳ 正在请求真实仿真结果...（首次调用可能需要等待后端唤醒，最长约1分钟）';
+  } else if (indicator.dataset.origText) {
+    indicator.innerHTML = indicator.dataset.origText;
+  }
+}
+
+async function updateCurve() {
+  if (!responseChart) return;
+  curveUpdateInFlight = true;
+  setLoadingState(true);
+  let result;
+  try {
+    result = await simulateStep();
+  } catch (err) {
+    setLoadingState(false);
+    const indicator = document.getElementById('scene-indicator');
+    if (indicator) indicator.innerHTML = '⚠ 仿真服务暂时无法访问，请稍后重试';
+    console.error(err);
+    curveUpdateInFlight = false;
+    return;
+  }
+  curveUpdateInFlight = false;
+  setLoadingState(false);
+  if (!result) return; // 被更新的请求覆盖，丢弃
+  const { tArr, phiArr, omegaArr, phi_ref_deg } = result;
+  const refArr = tArr.map(() => phi_ref_deg);
+  responseChart.data.labels = tArr;
+  responseChart.data.datasets[0].data = phiArr;
+  responseChart.data.datasets[1].data = omegaArr;
+  responseChart.data.datasets[2].data = refArr;
+  responseChart.update();
+  const metrics = calcMetrics(phiArr, phi_ref_deg, tArr);
+  document.getElementById('cs-overshoot').textContent = metrics.overshoot.toFixed(1) + '%';
+  document.getElementById('cs-settle').textContent = metrics.settle.toFixed(2) + 's';
+  document.getElementById('cs-ise').textContent = metrics.ise.toFixed(4);
+  document.getElementById('cs-state').textContent = metrics.state;
+  const overshootElem = document.getElementById('cs-overshoot');
+  overshootElem.style.color = metrics.overshoot > 22 ? 'var(--orange)' : (metrics.overshoot < 2 ? '#88ccff' : 'var(--green)');
+  // 更新内环状态标签
+  const zeta = P.kd / (2 * Math.sqrt(P.kp * 0.1152));
+  const innerStatus = document.getElementById('status-text-inner');
+  const innerTag = document.getElementById('status-tag-inner');
+  if (P.kp > 27 || zeta < 0.35) {
+    innerStatus.textContent = '⚠ 欠阻尼·振荡风险'; innerStatus.style.color = 'var(--orange)';
+    innerTag.style.background = 'rgba(255,107,0,0.12)'; innerTag.style.borderColor = 'rgba(255,107,0,0.4)';
+    innerTag.querySelector('.status-dot').style.background = 'var(--orange)';
+  } else if (zeta > 1.6) {
+    innerStatus.textContent = '过阻尼·响应迟缓'; innerStatus.style.color = 'var(--cyan)';
+    innerTag.style.background = 'rgba(0,212,255,0.08)'; innerTag.style.borderColor = 'rgba(0,212,255,0.3)';
+    innerTag.querySelector('.status-dot').style.background = 'var(--cyan)';
+  } else {
+    innerStatus.textContent = '临界阻尼·最优'; innerStatus.style.color = 'var(--green)';
+    innerTag.style.background = 'rgba(0,255,136,0.08)'; innerTag.style.borderColor = 'rgba(0,255,136,0.3)';
+    innerTag.querySelector('.status-dot').style.background = 'var(--green)';
+  }
+  const esoStatus = document.getElementById('status-text-eso');
+  if (P.wo > 260) esoStatus.textContent = '⚠ 带宽过高·噪声敏感';
+  else if (P.wo < 35) esoStatus.textContent = '⚠ 带宽过低·收敛慢';
+  else esoStatus.textContent = 'ESO收敛 · 扰动补偿正常';
+}
+
+// 参数同步与曲线刷新
+function syncParamsAndRefresh() {
+  P.kp = parseFloat(document.getElementById('sl-kp').value);
+  P.kd = parseFloat(document.getElementById('sl-kd').value);
+  P.ki = parseFloat(document.getElementById('sl-ki').value);
+  P.wo = parseFloat(document.getElementById('sl-wo').value);
+  P.kppos = parseFloat(document.getElementById('sl-kppos').value);
+  P.kdpos = parseFloat(document.getElementById('sl-kdpos').value);
+  document.getElementById('val-kp').innerText = P.kp.toFixed(2);
+  document.getElementById('val-kd').innerText = P.kd.toFixed(2);
+  document.getElementById('val-ki').innerText = P.ki.toFixed(2);
+  document.getElementById('val-wo').innerText = P.wo.toFixed(0);
+  document.getElementById('val-kppos').innerText = P.kppos.toFixed(2);
+  document.getElementById('val-kdpos').innerText = P.kdpos.toFixed(2);
+  updateCurve();
+}
+
+// 实时指标：从最近一次真实仿真结果中，按 realtimeTime 对应的采样点取值，
+// 循环播放整段10秒仿真数据，而不是用假想的解析函数实时计算
+function updateRealtimeMetrics() {
+  if (!lastSimResult) return; // 尚未拿到第一次仿真结果前不显示
+  const data = lastSimResult;
+  const T = data.time[data.time.length - 1];
+  const tLoop = realtimeTime % T; // 循环播放
+  // 在时间序列里找最近的采样点（简单线性查找，dt=0.001时数据量大，用近似索引更快）
+  const idx = Math.min(data.time.length - 1, Math.round((tLoop / T) * (data.time.length - 1)));
+  const phiDeg = data.phi_deg[idx].toFixed(2);
+  const omegaAbs = data.omega[idx].toFixed(3);
+  const tauNm = data.tau_wind[idx];
+  const tauMn = (tauNm * 1000).toFixed(4);
+  document.getElementById('live-phi-val').innerHTML = `${phiDeg}<span class="metric-unit">°</span>`;
+  document.getElementById('live-omega-val').innerHTML = `${omegaAbs}<span class="metric-unit">rad/s</span>`;
+  document.getElementById('live-tau-val').innerHTML = `${tauMn}<span class="metric-unit">mN·m</span>`;
+  const phiPercent = Math.min(100, 50 + parseFloat(phiDeg) / 40 * 50);
+  const omegaPercent = Math.min(100, 50 + Math.abs(omegaVal) / 2.2 * 50);
+  const tauPercent = Math.min(100, Math.abs(tauNm) * 75000);
+  document.getElementById('bar-phi-fill').style.width = phiPercent + '%';
+  document.getElementById('bar-omega-fill').style.width = omegaPercent + '%';
+  document.getElementById('bar-tau-fill').style.width = tauPercent + '%';
+}
+
+// 动画循环实时更新指标
+let lastTimestamp = 0;
+function animateRealtime(now) {
+  if (!lastTimestamp) lastTimestamp = now;
+  const delta = Math.min(0.033, (now - lastTimestamp) / 1000);
+  if (delta > 0.01) {
+    realtimeTime += delta;
+    updateRealtimeMetrics();
+    lastTimestamp = now;
+  }
+  animFrameId = requestAnimationFrame(animateRealtime);
+}
+
+function setScenario(index) {
+  currentScene = index;
+  realtimeTime = 0;
+  lastTimestamp = 0;
+  updateRealtimeMetrics();
+  document.querySelectorAll('.scenario-btn').forEach((btn, i) => {
+    if (i == index) btn.classList.add('active');
+    else btn.classList.remove('active');
+  });
+  const sceneNames = ['无风稳定', '斯图加特微扰', 'NOAA极端阵风'];
+  document.getElementById('scene-indicator').innerHTML = `当前场景：${sceneNames[index]}`;
+  updateCurve();  // 改变风扰幅值重新计算阶跃响应曲线
+}
+
+// 初始化图表：先建一个空的图表框架（不阻塞页面渲染），
+// 真实数据通过下面的 updateCurve() 异步请求后端拿到再填入
+function initChart() {
+  const ctx = document.getElementById('response-chart').getContext('2d');
+  responseChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Roll φ (°)', data: [], borderColor: '#00d4ff', borderWidth: 2.2, backgroundColor: 'transparent', pointRadius: 0, tension: 0.25 },
+        { label: 'ω×0.1', data: [], borderColor: '#00ff88', borderWidth: 1.8, backgroundColor: 'transparent', pointRadius: 0, tension: 0.25 },
+        { label: '目标值', data: [], borderColor: '#aaa', borderWidth: 1.5, borderDash: [6, 5], backgroundColor: 'transparent', pointRadius: 0 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { backgroundColor: '#0a111f', titleColor: '#00d4ff', bodyColor: '#ccddff' } },
+      scales: { x: { ticks: { color: '#bbd4ff' }, grid: { color: 'rgba(0,180,255,0.1)' } }, y: { ticks: { color: '#bbd4ff' }, grid: { color: 'rgba(0,180,255,0.1)' } } }
+    }
+  });
+  // 首次数据请求交给 window.onload 里的 setScenario(0) 触发，这里不重复请求
+}
+
+// 防抖：滑块拖动时先只更新数值显示，停止拖动300ms后才真正请求后端仿真，
+// 避免拖动过程中对Render免费实例发起大量并发请求
+function debounce(fn, delay) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
+}
+const debouncedRefresh = debounce(syncParamsAndRefresh, 300);
+
+// 拖动时立即更新数值文字（不发请求），停止拖动300ms后再请求仿真
+function syncParamLabelsOnly() {
+  document.getElementById('val-kp').innerText = parseFloat(document.getElementById('sl-kp').value).toFixed(2);
+  document.getElementById('val-kd').innerText = parseFloat(document.getElementById('sl-kd').value).toFixed(2);
+  document.getElementById('val-ki').innerText = parseFloat(document.getElementById('sl-ki').value).toFixed(2);
+  document.getElementById('val-wo').innerText = parseFloat(document.getElementById('sl-wo').value).toFixed(0);
+  document.getElementById('val-kppos').innerText = parseFloat(document.getElementById('sl-kppos').value).toFixed(2);
+  document.getElementById('val-kdpos').innerText = parseFloat(document.getElementById('sl-kdpos').value).toFixed(2);
+}
+
+// 事件绑定
+['sl-kp', 'sl-kd', 'sl-ki', 'sl-wo', 'sl-kppos', 'sl-kdpos'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    syncParamLabelsOnly();
+    debouncedRefresh();
+  });
+});
+document.getElementById('reset-inner').addEventListener('click', () => {
+  document.getElementById('sl-kp').value = OPT_DEFAULT.kp;
+  document.getElementById('sl-kd').value = OPT_DEFAULT.kd;
+  document.getElementById('sl-ki').value = OPT_DEFAULT.ki;
+  syncParamsAndRefresh();
+});
+document.getElementById('reset-outer').addEventListener('click', () => {
+  document.getElementById('sl-wo').value = OPT_DEFAULT.wo;
+  document.getElementById('sl-kppos').value = OPT_DEFAULT.kppos;
+  document.getElementById('sl-kdpos').value = OPT_DEFAULT.kdpos;
+  syncParamsAndRefresh();
+});
+document.querySelectorAll('.scenario-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    const idx = parseInt(btn.getAttribute('data-scene'));
+    if (!isNaN(idx)) setScenario(idx);
+  });
+});
+
+// IntersectionObserver 淡入
+const fadeObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+}, { threshold: 0.1 });
+document.querySelectorAll('.fade').forEach(el => fadeObs.observe(el));
+
+window.addEventListener('load', () => {
+  initChart();
+  setScenario(0);
+  animateRealtime();
+});
+</script>
+</body>
+</html>
